@@ -2,6 +2,8 @@
 Standalone script to seed or reset the admin user for the DLP Advisor platform.
 
 Usage (from project root):
+    Set ADMIN_PASSWORD in the environment or .env file (minimum 12 characters),
+    then run:
     python create_admin.py
 
 The script will:
@@ -12,15 +14,15 @@ The script will:
     5. Print a result message.
 """
 
+import os
 import sys
 
 # ---------------------------------------------------------------------------
-# Configuration — change these before running in production if needed
+# Configuration
 # ---------------------------------------------------------------------------
 ADMIN_EMAIL    = "admin@dlpadvisor.com"
 ADMIN_NAME     = "Admin"
 ADMIN_USERNAME = "admin"          # legacy login_accounts compatibility
-ADMIN_PASSWORD = "Admin@DLP2026!"
 ADMIN_ROLE     = "admin"          # stored in both user_type (primary) and role (legacy)
 
 # ---------------------------------------------------------------------------
@@ -30,6 +32,10 @@ ADMIN_ROLE     = "admin"          # stored in both user_type (primary) and role 
 from app import create_app
 from app.extensions import db
 from app.models import User
+
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
+if len(ADMIN_PASSWORD) < 12:
+    sys.exit("Error: ADMIN_PASSWORD must be at least 12 characters.")
 
 app = create_app()
 
@@ -59,5 +65,4 @@ with app.app_context():
 
     print(f"[OK] You can now log in at the web app with:")
     print(f"     Email   : {ADMIN_EMAIL}")
-    print(f"     Password: {ADMIN_PASSWORD}")
     sys.exit(0)
