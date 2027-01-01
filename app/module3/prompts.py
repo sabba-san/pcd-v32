@@ -86,10 +86,15 @@ def translate_report_data_to_en(report_data, include_remarks=False):
             "actual_completion_date": d.get("actual_completion_date", "-"),
             "days_to_complete": d.get("days_to_complete", "-"),
             "overdue": d.get("overdue", "No"),
-            "hda_compliant": (
-                "Complied with 30-Day Requirement under HDA"
-                if d.get("hda_compliance_30_days") == "Yes"
-                else "Failed to Comply with 30-Day Requirement under HDA"
+            "hda_compliant": {
+                "Yes": "Complied with 30-Day Requirement under HDA",
+                "No": "Failed to Comply with 30-Day Requirement under HDA",
+                "Ya": "Complied with 30-Day Requirement under HDA",
+                "Tidak": "Failed to Comply with 30-Day Requirement under HDA",
+                "Masih dalam tempoh 30 hari": "Still within the 30-day period",
+            }.get(
+                d.get("hda_compliance_30_days", "-"),
+                d.get("hda_compliance_30_days", "-"),
             ),
             "priority": d.get("priority", ""),
             "homeowner_group": d.get("homeowner_group", ""),
