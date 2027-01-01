@@ -15,6 +15,11 @@ from zoneinfo import ZoneInfo
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 from reportlab.lib.utils import ImageReader
+from ..hda_compliance import (
+    calculate_hda_compliance,
+    format_hda_compliance,
+    format_hda_report_value,
+)
 
 # ---- Image Helpers ----
 
@@ -174,27 +179,6 @@ def calculate_days_to_complete(reported_date, completed_date):
     return max((completed_date_obj - reported_date_obj).days, 0)
 
 
-def calculate_hda_compliance(reported_date, completed_date, status):
-    if not reported_date:
-        return True
-
-    try:
-        reported_date_obj = datetime.strptime(str(reported_date), "%Y-%m-%d")
-    except Exception:
-        return True
-
-    if status not in {"Completed", "Closed", "Archived"} or not completed_date:
-        return False
-
-    try:
-        completed_date_obj = datetime.strptime(str(completed_date), "%Y-%m-%d")
-    except Exception:
-        return False
-
-    days_taken = (completed_date_obj - reported_date_obj).days
-    return days_taken <= 30
-
-
 # ---- Encryption Helpers (Base64) ----
 
 def encrypt_text(text):
@@ -309,7 +293,10 @@ def build_closed_appendix_lines(closed_evidence_appendix, language, auto_close_d
             appendix_lines.append(f"Tarikh Dilaporkan: {format_pdf_date(item.get('reported_date'))}")
             appendix_lines.append(f"Tarikh Siap: {format_pdf_date(item.get('completed_date'))}")
             appendix_lines.append(f"Tempoh Siap (Hari): {closed_days if closed_days is not None else '-'}")
-            appendix_lines.append(f"Pematuhan HDA (30 Hari): {'Ya' if item.get('hda_compliant') else 'Tidak'}")
+            appendix_lines.append(
+                f"Pematuhan HDA (30 Hari): "
+                f"{format_hda_report_value(item.get('hda_compliant'), item.get('status'), language)}"
+            )
             appendix_lines.append(f"Peraturan Ditutup: Ditutup selepas {auto_close_days} hari dari tarikh siap")
             appendix_lines.append(f"Muat Naik: {format_pdf_date(item.get('uploaded_at'))}")
             _fn_ms = (item.get('filename') or '').strip()
@@ -323,7 +310,10 @@ def build_closed_appendix_lines(closed_evidence_appendix, language, auto_close_d
             appendix_lines.append(f"Reported Date: {format_pdf_date(item.get('reported_date'))}")
             appendix_lines.append(f"Completed: {format_pdf_date(item.get('completed_date'))}")
             appendix_lines.append(f"Days to Complete: {closed_days if closed_days is not None else '-'}")
-            appendix_lines.append(f"HDA Compliance (30 Days): {'Yes' if item.get('hda_compliant') else 'No'}")
+            appendix_lines.append(
+                f"HDA Compliance (30 Days): "
+                f"{format_hda_report_value(item.get('hda_compliant'), item.get('status'), language)}"
+            )
             appendix_lines.append(f"Closed Rule: Closed after {auto_close_days} days from completion")
             appendix_lines.append(f"Uploaded: {format_pdf_date(item.get('uploaded_at'))}")
             _fn_en = (item.get('filename') or '').strip()
@@ -378,18 +368,14 @@ def draw_defect_card(pdf, defect, y, width, language, labels, role, evidence_dir
 
     # --- Pre-compute long text values for height estimation and drawing ---
     desc = defect.get("desc", "-")
-    if defect.get("hda_compliant"):
-        hda_msg = (
-            "Rectified within thirty (30) days from date of notification pursuant to HDA"
-            if language == "en"
-            else "Diselesaikan dalam tempoh tiga puluh (30) hari dari tarikh notifikasi menurut HDA"
+    hda_compliant = defect.get("hda_compliant")
+    if "hda_compliant" not in defect:
+        hda_compliant = calculate_hda_compliance(
+            defect.get("reported_date"),
+            defect.get("completed_date"),
+            defect.get("status"),
         )
-    else:
-        hda_msg = (
-            "Failed to Comply with 30-Day Requirement under HDA"
-            if language == "en"
-            else "Tidak diselesaikan dalam tempoh tiga puluh (30) hari dari tarikh notifikasi menurut HDA"
-        )
+    hda_msg = format_hda_compliance(hda_compliant, defect.get("status"), language)
 
     # --- Estimate card height ---
     desc_lines = _estimate_wrapped_lines_with_font(pdf, desc, "Helvetica", 9, VALUE_WIDTH)
@@ -1467,7 +1453,7 @@ def generate_tribunal_pdf(defects, report_data, language, ai_report_text, labels
                 "reported_date": item.get("reported_date"),
                 "deadline": "-",
                 "completed_date": item.get("completed_date"),
-                "hda_compliant": item.get("hda_compliant", True),
+                "hda_compliant": item.get("hda_compliant"),
                 "is_overdue": False,
                 "priority": "",
                 "remarks": "",

@@ -59,6 +59,11 @@ try:
         get_homeowner_claimants,
         validate_report_requirements,
     )
+    from .hda_compliance import (
+        calculate_hda_compliance,
+        format_hda_compliance,
+        format_hda_report_value,
+    )
     from .report_generator import generate_ai_report
     from .services.pdf_service import generate_tribunal_pdf
 except ImportError:  # pragma: no cover - fallback for direct execution from module3/
@@ -67,6 +72,11 @@ except ImportError:  # pragma: no cover - fallback for direct execution from mod
         build_report_data,
         get_homeowner_claimants,
         validate_report_requirements,
+    )
+    from hda_compliance import (
+        calculate_hda_compliance,
+        format_hda_compliance,
+        format_hda_report_value,
     )
     from report_generator import generate_ai_report
     from services.pdf_service import generate_tribunal_pdf
@@ -826,27 +836,6 @@ def _resolve_claimant_user_id(role, claimant_user_id, defects):
 
     claimants = get_homeowner_claimants()
     return claimants[0]["homeowner_id"] if claimants else None
-
-
-def calculate_hda_compliance(reported_date, completed_date, status):
-    if not reported_date:
-        return True
-
-    try:
-        reported_date_obj = datetime.strptime(str(reported_date), "%Y-%m-%d")
-    except Exception:
-        return True
-
-    if status not in {"Completed", "Closed", "Archived"} or not completed_date:
-        return False
-
-    try:
-        completed_date_obj = datetime.strptime(str(completed_date), "%Y-%m-%d")
-    except Exception:
-        return False
-
-    days_taken = (completed_date_obj - reported_date_obj).days
-    return days_taken <= 30
 
 
 def calculate_overdue(deadline, completed_date, status):
@@ -1628,7 +1617,10 @@ def build_closed_appendix_lines(closed_evidence_appendix, language):
             appendix_lines.append(f"Tarikh Dilaporkan: {format_pdf_date(item.get('reported_date'))}")
             appendix_lines.append(f"Tarikh Siap: {format_pdf_date(item.get('completed_date'))}")
             appendix_lines.append(f"Tempoh Siap (Hari): {closed_days if closed_days is not None else '-'}")
-            appendix_lines.append(f"Pematuhan HDA (30 Hari): {'Ya' if item.get('hda_compliant') else 'Tidak'}")
+            appendix_lines.append(
+                f"Pematuhan HDA (30 Hari): "
+                f"{format_hda_report_value(item.get('hda_compliant'), item.get('status'), language)}"
+            )
             appendix_lines.append(f"Peraturan Ditutup: Ditutup selepas {AUTO_CLOSE_DAYS} hari dari tarikh siap")
             appendix_lines.append(f"Muat Naik: {format_pdf_date(item.get('uploaded_at'))}")
             # Use a special marker ONLY when a real image filename is linked.
@@ -1644,7 +1636,10 @@ def build_closed_appendix_lines(closed_evidence_appendix, language):
             appendix_lines.append(f"Reported Date: {format_pdf_date(item.get('reported_date'))}")
             appendix_lines.append(f"Completed: {format_pdf_date(item.get('completed_date'))}")
             appendix_lines.append(f"Days to Complete: {closed_days if closed_days is not None else '-'}")
-            appendix_lines.append(f"HDA Compliance (30 Days): {'Yes' if item.get('hda_compliant') else 'No'}")
+            appendix_lines.append(
+                f"HDA Compliance (30 Days): "
+                f"{format_hda_report_value(item.get('hda_compliant'), item.get('status'), language)}"
+            )
             appendix_lines.append(f"Closed Rule: Closed after {AUTO_CLOSE_DAYS} days from completion")
             appendix_lines.append(f"Uploaded: {format_pdf_date(item.get('uploaded_at'))}")
             # Use a special marker ONLY when a real image filename is linked.
@@ -2972,6 +2967,7 @@ def generate_ai_report_api():
                     "reported_date": d.get("reported_date"),
                     "deadline": d.get("deadline"),
                     "completed_date": d.get("completed_date"),
+                    "hda_compliant": d.get("hda_compliant"),
                     "remarks": d.get("remarks"),
                     "urgency": d.get("urgency"),
                 }
@@ -2982,7 +2978,9 @@ def generate_ai_report_api():
                     "id": item.get("id"),
                     "filename": item.get("filename"),
                     "uploaded_at": item.get("uploaded_at"),
+                    "reported_date": item.get("reported_date"),
                     "completed_date": item.get("completed_date"),
+                    "hda_compliant": item.get("hda_compliant"),
                 }
                 for item in closed_evidence_appendix
             ] if role in ["Homeowner", "Developer", "Legal", "Admin"] else [],
@@ -3042,6 +3040,8 @@ def generate_ai_report_api():
                             claimant_user_id=claimant_user_id,
                             project_filter=project_filter,
                             closed_count=len(closed_evidence_appendix),
+                            closed_defects=closed_evidence_appendix,
+                            language=language,
                         )
 
                         report_text = enforce_closed_appendix_format(
@@ -3079,6 +3079,9 @@ def generate_ai_report_api():
             case_key=case_key,
             claimant_user_id=claimant_user_id,
             project_filter=project_filter,
+            closed_count=len(closed_evidence_appendix),
+            closed_defects=closed_evidence_appendix,
+            language=language,
         )
 
         # Keep boolean-like fields aligned with selected language before prompting AI.
@@ -3088,10 +3091,16 @@ def generate_ai_report_api():
 
             if language == "ms":
                 item["overdue"] = "Ya" if overdue_value in {"yes", "ya"} else "Tidak"
-                item["hda_compliance_30_days"] = "Ya" if hda_value in {"yes", "ya"} else "Tidak"
+                if hda_value in {"yes", "ya"}:
+                    item["hda_compliance_30_days"] = "Ya"
+                elif hda_value in {"no", "tidak"}:
+                    item["hda_compliance_30_days"] = "Tidak"
             else:
                 item["overdue"] = "Yes" if overdue_value in {"yes", "ya"} else "No"
-                item["hda_compliance_30_days"] = "Yes" if hda_value in {"yes", "ya"} else "No"
+                if hda_value in {"yes", "ya"}:
+                    item["hda_compliance_30_days"] = "Yes"
+                elif hda_value in {"no", "tidak"}:
+                    item["hda_compliance_30_days"] = "No"
 
         report_data.setdefault("case_info", {})["item_service"] = _item_service_for_language(
             report_data.get("case_info", {}).get("item_service"),
@@ -3510,6 +3519,8 @@ def export_pdf():
         forced_claim_number=preview_claim_id,
         project_filter=project_filter,
         closed_count=len(closed_evidence_appendix),
+        closed_defects=closed_evidence_appendix,
+        language=language,
     )
     if preview_claim_id:
         report_data.setdefault("case_info", {})["claim_id"] = preview_claim_id

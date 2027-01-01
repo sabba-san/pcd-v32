@@ -5,6 +5,7 @@ from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
+from .hda_compliance import format_hda_report_value
 
 TRIBUNAL_NAME = "Tribunal Tuntutan Pengguna Malaysia"
 DEFAULT_TRIBUNAL_LOCATION = "-"
@@ -460,7 +461,7 @@ def _load_report_metadata(user_id=None, role=None, claimant_user_id=None):
 # BUILD SUMMARY STATISTICS (FROM DASHBOARD STATS)
 # ==================================================
 
-def build_summary_stats(stats, defects=None, closed_count=0):
+def build_summary_stats(stats, defects=None, closed_count=0, closed_defects=None):
     """
     Build structured statistical summary.
     Includes overdue count and HDA non-compliance count.
@@ -477,7 +478,13 @@ def build_summary_stats(stats, defects=None, closed_count=0):
 
     if defects:
         overdue_count = len([d for d in defects if d.get("is_overdue")])
-        hda_non_compliant_count = len([d for d in defects if d.get("hda_compliant") is False])
+        hda_non_compliant_count = len(
+            [d for d in defects if d.get("hda_compliant") is False]
+        )
+    if closed_defects:
+        hda_non_compliant_count += sum(
+            d.get("hda_compliant") is False for d in closed_defects
+        )
 
     active_total = stats.get("total", 0)
     active_completed = stats.get("completed", 0)
@@ -498,7 +505,7 @@ def build_summary_stats(stats, defects=None, closed_count=0):
 # BUILD DEFECT DETAILS (TABLE → REPORT)
 # ==================================================
 
-def build_defect_list(defects, role, claimant_user_id=None):
+def build_defect_list(defects, role, claimant_user_id=None, language="ms"):
     """
     Convert raw defect data into structured report format.
     Remarks are included ONLY for Homeowner.
@@ -552,7 +559,9 @@ def build_defect_list(defects, role, claimant_user_id=None):
             "actual_completion_date": d.get("completed_date") if d.get("completed_date") else "-",
             "days_to_complete": days_to_complete,
             "overdue": "Yes" if d.get("is_overdue") else "No",
-            "hda_compliance_30_days": "Yes" if d.get("hda_compliant") else "No",
+            "hda_compliance_30_days": format_hda_report_value(
+                d.get("hda_compliant"), d.get("status"), language
+            ),
             "priority": d.get("urgency", "Normal"),
             "evidence_image": f"evidence/{evidence_filename}" if evidence_filename else "-",
             "homeowner_group": homeowner_group,
@@ -690,6 +699,8 @@ def build_report_data(
     forced_claim_number=None,
     project_filter=None,
     closed_count=0,
+    closed_defects=None,
+    language="ms",
 ):
     # Normalize role string (e.g. 'homeowner' -> 'Homeowner')
     if role:
@@ -745,7 +756,11 @@ def build_report_data(
         "claimant": claimant,
         "respondent": respondent,
         "role_context": build_role_context(role, role_contexts),
-        "summary_stats": build_summary_stats(stats, defects, closed_count=closed_count),
-        "defect_list": build_defect_list(defects, role, claimant_user_id=claimant_user_id),
+        "summary_stats": build_summary_stats(
+            stats, defects, closed_count=closed_count, closed_defects=closed_defects
+        ),
+        "defect_list": build_defect_list(
+            defects, role, claimant_user_id=claimant_user_id, language=language
+        ),
         "important_note": nota_penting,
     }
