@@ -8,7 +8,7 @@ Our platform breaks down these silos through:
 
 - **Integrated 3D Visualisation**: Homeowners and developers collaboratively inspect properties using LiDAR-scanned GLB 3D models
 - **AI-Powered Legal Guidance**: Instant access to SPA/DLP clause interpretations and legal precedents via Groq/Llama
-- **Automated Tribunal Documentation**: One-click generation of court-admissible defect reports with SHA-256 data integrity
+- **Automated Tribunal Documentation**: One-click generation of tribunal-ready defect reports with SHA-256 data integrity
 - **Role-Based Workflows**: Tailored dashboards ensuring each party accesses relevant information while maintaining data privacy
 - **Geospatial Context**: Google Maps Places API integration for accurate property location tagging
 
@@ -25,7 +25,7 @@ This holistic approach transforms adversarial defect resolution into a collabora
 | **Developer** | Defect assignment, resolution workflow management, completion date tracking, compliance report generation |
 | **Lawyer** | Case assignment, evidence verification, tribunal documentation preparation, compliance auditing |
 
-### 3D LiDAR Inspection (Three.js)
+### 3D LiDAR Inspection (Babylon.js)
 - Upload and visualise `.glb` format 3D scans via an interactive WebGL viewer
 - Precise defect localisation through coordinate-based pinpointing on the 3D model
 - Automated snapshot extraction from GLB models during upload
@@ -76,7 +76,7 @@ This holistic approach transforms adversarial defect resolution into a collabora
 | Component | Technology |
 |-----------|-----------|
 | Styling | Tailwind CSS 3.x (responsive, utility-first) |
-| 3D Rendering | Three.js / Babylon.js for WebGL GLB viewing |
+| 3D Rendering | Babylon.js for WebGL GLB viewing |
 | Maps | Google Maps JavaScript API + Places Library |
 | Interactivity | Vanilla JavaScript with modular component architecture |
 
@@ -95,17 +95,16 @@ This holistic approach transforms adversarial defect resolution into a collabora
 | Secrets Management | Environment variable isolation (`.env` + DigitalOcean App Platform secrets) |
 | Reverse Proxy | Werkzeug ProxyFix for X-Forwarded-Proto trust |
 | Static Serving | WhiteNoise for Gunicorn-compatible static asset delivery |
-| CI/CD | GitHub Actions (configured pipeline) |
 
 ---
 
 ## Security Implementations
 
-The platform implements enterprise-grade security measures suitable for handling sensitive legal and property data:
+The platform implements security measures suitable for handling sensitive legal and property data:
 
 - **Authentication**: Google OAuth 2.0 SSO with cryptographically random state parameters preventing CSRF on the OAuth callback
 - **Session Management**: Flask-Login with `HTTPOnly`, `Secure`, and `SameSite=Lax` cookies; session cleared on logout
-- **Secret Isolation**: All API keys (Groq, Google, DigitalOcean Spaces) loaded from environment variables only — zero hardcoded secrets
+- **Secret Isolation**: All API keys (Groq, Google, DigitalOcean Spaces) loaded from environment variables only
 - **Input Validation**: Server-side validation on all registration fields (password special-character requirement, phone digit-only enforcement, email domain checks)
 - **File Upload Security**:
   - 50 MB maximum content length enforced at the Flask layer
@@ -310,7 +309,7 @@ This Final Year Project demonstrates:
 - **Cloud Readiness**: Containerised deployment targeting DigitalOcean App Platform
 
 The system exhibits mastery of:
-- Microservices architecture and API design
+- Modular Flask application architecture and API design
 - Secure full-stack development practices
 - LLM integration in domain-specific applications (Groq / Llama 3)
 - Relational database design for complex multi-role workflows
